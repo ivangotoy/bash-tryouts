@@ -76,11 +76,18 @@ fi
 # The whole ruleset is read before it is searched: in a pipeline rg -q
 # stops at the first match, a longer iptables-save then dies of SIGPIPE,
 # pipefail makes the test fail and the rule would be added again each run.
-if ! rg -q -- '--match-set blacklist src' <<< "$(iptables-save)"; then
+# A failed iptables-save is an error, not an empty ruleset: else every run
+# would add the DROP rule once more.
+if ! rules4="$(iptables-save)" || ! rules6="$(ip6tables-save)"; then
+	printf 'iptables-save or ip6tables-save failed, the DROP rules and the ban lists were not changed.\n' >&2
+	exit 1
+fi
+
+if ! rg -q -- '--match-set blacklist src' <<< "$rules4"; then
 	iptables -I INPUT -m set --match-set blacklist src -j DROP
 fi
 
-if ! rg -q -- '--match-set blacklist6 src' <<< "$(ip6tables-save)"; then
+if ! rg -q -- '--match-set blacklist6 src' <<< "$rules6"; then
 	ip6tables -I INPUT -m set --match-set blacklist6 src -j DROP
 fi
 

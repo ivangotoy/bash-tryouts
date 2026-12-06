@@ -24,13 +24,16 @@ case " $* " in
 esac
 exit 0'
 # iptables-save stubs: the DROP rule is there; RULES=none: it is missing;
-# RULES=big: it is followed by ~1.8 MB of other rules (a large ruleset).
+# RULES=big: it is followed by ~1.8 MB of other rules (a large ruleset);
+# RULES=fail4 / fail6: iptables-save / ip6tables-save fails, prints nothing.
 stub iptables-save '[[ "$RULES" == none ]] && exit 0
+[[ "$RULES" == fail4 ]] && exit 1
 printf -- "-A INPUT -m set --match-set blacklist src -j DROP\n"
 if [[ "$RULES" == big ]]; then
 	for ((i = 0; i < 30000; i++)); do printf -- "-A EXAMPLE -s 198.51.100.%d/32 -j RETURN -m comment --comment padding\n" $((i % 250)); done
 fi'
 stub ip6tables-save '[[ "$RULES" == none ]] && exit 0
+[[ "$RULES" == fail6 ]] && exit 1
 printf -- "-A INPUT -m set --match-set blacklist6 src -j DROP\n"
 if [[ "$RULES" == big ]]; then
 	for ((i = 0; i < 30000; i++)); do printf -- "-A EXAMPLE -s 2001:db8::%x/128 -j RETURN -m comment --comment padding\n" $((i % 250)); done
@@ -79,6 +82,16 @@ rc=$?
 check "DROP rules missing: exit 0 (got $rc)" test "$rc" -eq 0
 check 'DROP rules missing: one IPv4 and one IPv6 rule added' \
 	test "$(grep -cxE -- '-I INPUT -m set --match-set blacklist6? src -j DROP' "$WORK/log/iptables" 2>/dev/null)" = 2
+
+# A failed iptables-save is not an empty ruleset: no DROP rule is added
+# (it would be added again on every run), the sets are not touched.
+for fail in fail4 fail6; do
+	run_blacklist env RULES="$fail"
+	rc=$?
+	check "$fail: exit 1 (got $rc)" test "$rc" -eq 1
+	check "$fail: no DROP rule added (got: $(cat "$WORK/log/iptables" 2>/dev/null))" test ! -e "$WORK/log/iptables"
+	check "$fail: no restore or swap" test "$(ipset_log ' (restore|swap|flush) ')" = 0
+done
 
 run_blacklist env NOSETS=1
 rc=$?
