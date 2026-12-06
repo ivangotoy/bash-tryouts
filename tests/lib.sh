@@ -53,9 +53,14 @@ patched() {
 	dst="$WORK/$(basename "$1")"
 	cp "$src" "$dst"
 	shift
-	local expr
+	local expr before
 	for expr in "$@"; do
+		before="$(cat "$dst")"
 		sed -i -e "$expr" "$dst"
+		if [[ "$(cat "$dst")" == "$before" ]]; then
+			printf 'patched: %s changed nothing in %s\n' "$expr" "$src" >&2
+			return 1
+		fi
 	done
 	if [[ "$(cat "$src")" == "$(cat "$dst")" ]]; then
 		printf 'patched: no change in %s\n' "$src" >&2
