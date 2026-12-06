@@ -28,8 +28,8 @@
 # 6. $HOME/GoogleDriveBackup/ryzen-backup will contain the backups - encrypted in your google drive.
 #
 # Then set label, mount and RESTIC_REPOSITORY below to the values you used,
-# and list what to back up in ~/restic-includes.conf (and what to skip in
-# ~/restic-excludes.conf), one path or pattern per line.
+# and list what to back up in ~/restic-includes.conf and what to skip in
+# ~/restic-excludes.conf (may be empty), one path or pattern per line.
 
 # Settings:
 
@@ -121,6 +121,15 @@ if [[ ! -d "$mount" ]]; then
 	printf 'Mount directory %s not found, fix "mount" at the top of this script!!!\n' "$mount"
 	exit 1
 fi
+
+# restic fails on a missing list file, and its output is not shown: say
+# which one is missing before the drive is mounted.
+for list in "$includes" "$excludes"; do
+	if [[ ! -f "$list" ]]; then
+		printf 'List file %s not found, create it (see the top of this script: head -32 %s)!!!\n' "$list" "$0"
+		exit 1
+	fi
+done
 
 # Start from a fresh mount every time.
 is_mounted && fusermount3 -u "$mount" &>/dev/null

@@ -2,17 +2,24 @@
 # restic-backup/BACKUP-SCRIPT: a Google Drive mount that does not go away
 # after the backup is reported as a failure, not as "UNMOUNTED"; an
 # interrupted run (INT/TERM) still unlocks and unmounts, exit 130/143; a
-# password file readable by group/other gets a warning, the backup still runs.
+# password file readable by group/other gets a warning, the backup still runs;
+# a missing include or exclude list file is named before the drive is mounted.
 . "$(dirname "$0")/lib.sh"
 
 home="$WORK/home"
 mkdir -p "$home/GoogleDriveBackup/ryzen-backup" "$WORK/log"
 : > "$home/GoogleDriveBackup/ryzen-backup/config"
+printf '%s\n' "$home/Documents" > "$home/restic-includes.conf"
+: > "$home/restic-excludes.conf"
 
-stub google-drive-ocamlfuse ': > "$LOG/mounted"'
+stub google-drive-ocamlfuse 'printf "%s\n" "$*" >> "$LOG/gdrive"; : > "$LOG/mounted"'
 # restic stub; SIGNAL=INT|TERM: "backup" sends it to the script, like a
-# Ctrl-C or a kill during the backup.
+# Ctrl-C or a kill during the backup. Like restic, "backup" fails (exit 1)
+# when its --files-from or --exclude-file file does not exist.
 stub restic 'printf "%s\n" "$*" >> "$LOG/restic"
+for a; do
+	case $a in --files-from=*|--exclude-file=*) [[ -f "${a#*=}" ]] || exit 1 ;; esac
+done
 [[ -n "$SIGNAL" && " $* " == *" backup "* ]] && kill -s "$SIGNAL" "$PPID"
 exit 0'
 stub fusermount3 'printf "%s\n" "$*" >> "$LOG/fusermount3"; [[ -z "$STUCK" ]] && rm -f "$LOG/mounted"; exit 0'
@@ -21,7 +28,7 @@ stub mount '[[ -e "$LOG/mounted" ]] && printf "gdfuse on %s type fuse.gdfuse (rw
 
 run_backup() {
 	: > "$WORK/log/mounted"
-	rm -f "$WORK/log/restic"
+	rm -f "$WORK/log/restic" "$WORK/log/gdrive"
 	HOME="$home" LOG="$WORK/log" STUCK="$1" SIGNAL="$2" "$ZSH_BIN" "$REPO/restic-backup/BACKUP-SCRIPT" > "$WORK/out" 2> "$WORK/err"
 }
 
@@ -55,6 +62,18 @@ for mode in 600:0 400:0 640:1 604:1 644:1; do
 	check "password file mode ${mode%%:*}: backup runs, exit 0 (got $rc)" test "$rc" -eq 0
 	check "password file mode ${mode%%:*}: warnings on stderr = ${mode#*:}" \
 		test "$(grep -c 'restic-password is readable by group or others' "$WORK/err")" = "${mode#*:}"
+done
+chmod 600 "$home/.restic-password"
+
+for list in restic-includes.conf restic-excludes.conf; do
+	mv "$home/$list" "$WORK/$list"
+	run_backup ''
+	rc=$?
+	mv "$WORK/$list" "$home/$list"
+	check "$list missing: exit 1 (got $rc)" test "$rc" -eq 1
+	check "$list missing: named in the output" grep -q "List file $home/$list not found" "$WORK/out"
+	check "$list missing: drive not mounted, no backup" \
+		bash -c '[[ ! -e "$1/gdrive" ]] && ! grep -qs " backup " "$1/restic"' _ "$WORK/log"
 done
 
 done_testing
