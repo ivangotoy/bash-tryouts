@@ -111,7 +111,7 @@ rm -rf "$olddir"
 mkdir -p "$olddir"
 printf 'old\n' > "$oldlog"
 rm -f "$WORK/log/systemctl"
-LOG="$WORK/log" "$ZSH_BIN" "$(sed "s|^logfile=.*|logfile=/dev/full|" "$script" > "$WORK/full.zsh"; echo "$WORK/full.zsh")" > "$WORK/out" 2>&1
+LOG="$WORK/log" "$ZSH_BIN" "$(sed "s|^logfile=.*|logfile=/dev/full|" "$script" > "$WORK/full.zsh"; printf '%s\n' "$WORK/full.zsh")" > "$WORK/out" 2>&1
 check 'append fails: old log kept' grep -qx old "$oldlog"
 check 'append fails: warning printed' grep -q "Could not move $oldlog" "$WORK/out"
 check 'append fails: update still ran' grep -qx 'reload nginx' "$WORK/log/systemctl"

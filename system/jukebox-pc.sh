@@ -22,7 +22,7 @@ for tool in yt-dlp paplay; do
 	fi
 done
 
-echo "Paste the youtube video ID hash, followed by [ENTER]:"
+printf 'Paste the youtube video ID hash, followed by [ENTER]:\n'
 read -r video
 if [[ ! "$video" =~ ^[A-Za-z0-9_-]+$ ]]; then
 	printf 'That does not look like a youtube video ID.\n'

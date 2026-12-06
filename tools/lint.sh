@@ -83,5 +83,5 @@ for f in "${files[@]}"; do
 	printf '%-45s %-8s syntax=%-4s shellcheck=%s\n' "$f" "$shell" "$syn" "$sc"
 done
 
-printf '%d files checked, %s\n' "$checked" "$([[ $failed -eq 0 ]] && echo 'all passed' || echo 'FAILURES above')"
+printf '%d files checked, %s\n' "$checked" "$([[ $failed -eq 0 ]] && printf 'all passed' || printf 'FAILURES above')"
 exit "$failed"
