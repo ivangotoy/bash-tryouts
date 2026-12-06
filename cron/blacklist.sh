@@ -76,20 +76,18 @@ fi
 # The whole ruleset is read before it is searched: in a pipeline rg -q
 # stops at the first match, a longer iptables-save then dies of SIGPIPE,
 # pipefail makes the test fail and the rule would be added again each run.
-# A failed iptables-save is an error, not an empty ruleset: else every run
-# would add the DROP rule once more.
-if ! rules4="$(iptables-save)" || ! rules6="$(ip6tables-save)"; then
-	printf 'iptables-save or ip6tables-save failed, the DROP rules and the ban lists were not changed.\n' >&2
-	exit 1
-fi
-
-if ! rg -q -- '--match-set blacklist src' <<< "$rules4"; then
-	iptables -I INPUT -m set --match-set blacklist src -j DROP
-fi
-
-if ! rg -q -- '--match-set blacklist6 src' <<< "$rules6"; then
-	ip6tables -I INPUT -m set --match-set blacklist6 src -j DROP
-fi
+# A failed iptables-save is not an empty ruleset (else every run would add
+# the DROP rule once more): that family's rule is left alone, the ban lists
+# are still rebuilt, and the run ends with exit status 1.
+rules_failed=0
+for family in '' 6; do
+	if ! rules="$(ip${family}tables-save)"; then
+		printf 'ip%stables-save failed, the blacklist%s DROP rule was not checked.\n' "$family" "$family" >&2
+		rules_failed=1
+	elif ! rg -q -- "--match-set blacklist$family src" <<< "$rules"; then
+		ip${family}tables -I INPUT -m set --match-set "blacklist$family" src -j DROP
+	fi
+done
 
 # Combined log format, split on double quotes (nginx escapes quotes inside
 # fields as \x22): $1 = 'IP - user [date] ', $2 = 'METHOD TARGET PROTO',
@@ -179,4 +177,4 @@ destroy_new
 
 status_line OK
 
-exit 0
+exit "$rules_failed"

@@ -84,13 +84,15 @@ check 'DROP rules missing: one IPv4 and one IPv6 rule added' \
 	test "$(grep -cxE -- '-I INPUT -m set --match-set blacklist6? src -j DROP' "$WORK/log/iptables" 2>/dev/null)" = 2
 
 # A failed iptables-save is not an empty ruleset: no DROP rule is added
-# (it would be added again on every run), the sets are not touched.
-for fail in fail4 fail6; do
+# (it would be added again on every run); the ban lists are still rebuilt.
+for fail in fail4:iptables-save fail6:ip6tables-save; do
+	save="${fail#*:}" fail="${fail%%:*}"
 	run_blacklist env RULES="$fail"
 	rc=$?
 	check "$fail: exit 1 (got $rc)" test "$rc" -eq 1
 	check "$fail: no DROP rule added (got: $(cat "$WORK/log/iptables" 2>/dev/null))" test ! -e "$WORK/log/iptables"
-	check "$fail: no restore or swap" test "$(ipset_log ' (restore|swap|flush) ')" = 0
+	check "$fail: both sets swapped in" test "$(ipset_log 'swap blacklist6?-new blacklist6?$')" = 2
+	check "$fail: named on stderr" grep -q "^$save failed" "$WORK/out"
 done
 
 run_blacklist env NOSETS=1
