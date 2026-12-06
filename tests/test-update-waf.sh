@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # cron/UPDATE-WAF-CORERULESETS-CRONJOB (on a copy whose repo and log paths
-# point to scratch): a failed nginx reload after an update is an error; the
+# point to scratch): a failed nginx reload after an update is an error; a
+# checkout whose upstream is already in HEAD is not updated; the
 # pre-move log ~/alerter/coreruleset-updates is moved into the log once.
 . "$(dirname "$0")/lib.sh"
 
@@ -16,8 +17,13 @@ oldlog="$olddir/coreruleset-updates"
 
 # git stub: the checkout is one commit behind its upstream origin/main.
 # HANG=fetch|pull: that call never ends (a remote that stops answering).
-stub git 'case "$*" in
+# ANCESTOR_RC: exit status of "merge-base --is-ancestor origin/main HEAD"
+# (default 1: behind; 0: up to date or only local commits on top; 128: git
+# error). Every call is logged to $LOG/git.
+stub git 'printf "%s\n" "$*" >> "$LOG/git"
+case "$*" in
 	"fetch -q"|"pull -q") [[ "$*" == "${HANG:-x} -q" ]] && exec "'"$SLEEP_BIN"'" 30; exit 0 ;;
+	"merge-base --is-ancestor origin/main HEAD") exit "${ANCESTOR_RC:-1}" ;;
 	"rev-parse --abbrev-ref @{upstream}") printf "origin/main\n" ;;
 	"rev-parse HEAD") printf "1111111111111111111111111111111111111111\n" ;;
 	"rev-parse origin/main") printf "2222222222222222222222222222222222222222\n" ;;
@@ -43,6 +49,25 @@ run_waf 1
 rc=$?
 check "update, reload fails: exit 1 (got $rc)" test "$rc" -eq 1
 check 'update, reload fails: logged as a failure' grep -q 'reload failed' "$logfile"
+
+# Upstream already in HEAD (here HEAD has a local commit on top, its hash
+# differs from origin/main): no update, no pull, no reload.
+rm -f "$logfile" "$WORK/log/systemctl" "$WORK/log/git"
+LOG="$WORK/log" ANCESTOR_RC=0 "$ZSH_BIN" "$script" > "$WORK/out" 2>&1
+rc=$?
+check "local commits ahead: exit 0 (got $rc)" test "$rc" -eq 0
+check 'local commits ahead: logged as no updates' grep -q 'no updates' "$logfile"
+check 'local commits ahead: no pull, no reload' \
+	test "$(grep -c '^pull' "$WORK/log/git")" = 0 -a ! -e "$WORK/log/systemctl"
+
+# git cannot compare (status 128): an error, no pull, no reload.
+rm -f "$logfile" "$WORK/log/systemctl" "$WORK/log/git"
+LOG="$WORK/log" ANCESTOR_RC=128 "$ZSH_BIN" "$script" > "$WORK/out" 2>&1
+rc=$?
+check "git cannot compare: exit 1 (got $rc)" test "$rc" -eq 1
+check 'git cannot compare: logged' grep -q 'Could not compare HEAD with origin/main' "$logfile"
+check 'git cannot compare: no pull, no reload' \
+	test "$(grep -c '^pull' "$WORK/log/git")" = 0 -a ! -e "$WORK/log/systemctl"
 
 # A remote that stops answering must not hang the cron job: git fetch and
 # git pull run under timeout (the timeout stub gives them 2 seconds).

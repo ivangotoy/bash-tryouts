@@ -69,13 +69,23 @@ if ! upstream="$(git rev-parse --abbrev-ref '@{upstream}' 2>/dev/null)" || [[ -z
 	exit 1
 fi
 
-headhash="$(git rev-parse HEAD)"
-upstreamhash="$(git rev-parse "$upstream")"
+# An update exists only when the upstream has commits HEAD does not have:
+# a checkout with local commits on top of its upstream is not behind
+# (git pull would change nothing, nginx would be reloaded for nothing).
+# merge-base --is-ancestor: 0 = upstream is in HEAD, 1 = it is not, else
+# git could not tell (e.g. a broken checkout), which is an error.
+git merge-base --is-ancestor "$upstream" HEAD 2>/dev/null
+behind=$?
+if (( behind > 1 )); then
+	log "Could not compare HEAD with $upstream in $repo, nothing changed."
+	printf 'git could not compare HEAD with %s in %s, nothing changed.\n' "$upstream" "$repo" >&2
+	exit 1
+fi
 
 # If updates are detected: git pull and reload the webserver.
 # Human readable lines go to the log file above.
 
-if [[ "$headhash" != "$upstreamhash" ]]; then
+if (( behind == 1 )); then
 	if timeout "$net_timeout" git pull -q &>/dev/null; then
 		sync &>/dev/null
 		if ! systemctl reload nginx &>/dev/null; then
