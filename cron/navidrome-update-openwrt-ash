@@ -18,6 +18,10 @@
 # Files:
 #   /mnt/sdb1/ID                 release tag of the currently deployed binary
 #   /mnt/sdb1/navidrome.tar.gz   the release download, removed on every exit
+#   /mnt/sdb1/Music/navidrome    the extracted new binary until it is moved
+#   /mnt/sdb1/navidrome-backup   the binary replaced by the last update
+#   /mnt/sdb1/navidrome.db, /mnt/sdb1/navidrome.toml
+#                                copies taken before the last update
 #
 # A missing ID file counts as "nothing deployed yet", so the first run
 # deploys the latest release. ID is updated only after the new binary has
