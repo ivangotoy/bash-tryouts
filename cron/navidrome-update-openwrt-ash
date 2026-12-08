@@ -65,6 +65,17 @@ if [ -z "$NEWID" ] || [ -z "$URL" ] || [ "$OLDID" = "$NEWID" ]; then
 	exit 0
 fi
 
+# The tag becomes part of the download path: letters, digits, dot, dash and
+# underscore only, starting with a letter or digit (no "/" or "..").
+case "$NEWID" in
+	[A-Za-z0-9]*) case "$NEWID" in *[!A-Za-z0-9._-]*) BADTAG=1 ;; esac ;;
+	*) BADTAG=1 ;;
+esac
+if [ -n "${BADTAG:-}" ]; then
+	printf 'navidrome: release tag is not a plain version name, nothing deployed.\n' >&2
+	exit 1
+fi
+
 RELEASE_DIR="https://github.com/navidrome/navidrome/releases/download/$NEWID/"
 # NAME: the asset file name right under RELEASE_DIR (no further path).
 NAME="${URL#"$RELEASE_DIR"}"

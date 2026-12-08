@@ -151,4 +151,15 @@ for url in 'https://example.com/navidrome_0.99.0_linux_amd64.tar.gz' \
 	check "asset URL off the release path ($url): nothing downloaded" test ! -e "$WORK/log/download.target"
 done
 
+# A tag that walks out of the release path, with an asset URL built under it.
+tag='v0.99.0/../../../../other/repo/releases/download/v1'
+sed -e "s|\"tag_name\": \"v0.99.0\"|\"tag_name\": \"$tag\"|" \
+	-e "s|https://[^\"]*_linux_amd64\.tar\.gz|https://github.com/navidrome/navidrome/releases/download/$tag/navidrome_0.99.0_linux_amd64.tar.gz|" \
+	"$fixtures/navidrome-release.json" > "$WORK/release-tag.json"
+reset_base
+sums
+RELEASE_JSON="$WORK/release-tag.json" run_update
+rejected 'tag with a path in it' $?
+check 'tag with a path in it: nothing downloaded' test ! -e "$WORK/log/download.target"
+
 done_testing
