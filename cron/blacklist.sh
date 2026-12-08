@@ -38,7 +38,8 @@ statedir=~/blacklist
 
 # Our own addresses, never banned. Exact match on the client IP (field 1)
 # only, so a User-Agent or URL that contains one of them does not count.
-myip=(127.0.0.1 ::1 192.168.1.1 192.168.1.222 192.168.1.70)
+# Add your own LAN/admin addresses, e.g. myip=(127.0.0.1 ::1 192.0.2.10).
+myip=(127.0.0.1 ::1)
 
 # Request patterns that earn a ban (awk ERE). They are matched against the
 # request target (path and query string) only, not the whole log line.

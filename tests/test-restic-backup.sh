@@ -7,8 +7,8 @@
 . "$(dirname "$0")/lib.sh"
 
 home="$WORK/home"
-mkdir -p "$home/GoogleDriveBackup/ryzen-backup" "$WORK/log"
-: > "$home/GoogleDriveBackup/ryzen-backup/config"
+mkdir -p "$home/GoogleDriveBackup/restic-repo" "$WORK/log"
+: > "$home/GoogleDriveBackup/restic-repo/config"
 printf '%s\n' "$home/Documents" > "$home/restic-includes.conf"
 : > "$home/restic-excludes.conf"
 
