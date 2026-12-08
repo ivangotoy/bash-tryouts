@@ -39,12 +39,20 @@ log() {
 # Until the log moved to /var/log it was written to the running user's home
 # (same expression as the old script). Append that old log to the new one
 # once and remove it; when the append fails keep it and try again next run.
+# The path lies in a user's home (USER stays the caller's after a plain su),
+# so it is opened once without following a symlink and read from that
+# descriptor: swapping it for a symlink after the test below cannot make
+# root copy another file into the log.
 oldlog="/home/$USER/alerter/coreruleset-updates"
 if [[ -f "$oldlog" && ! -L "$oldlog" ]]; then
-	if cat "$oldlog" >> "$logfile"; then
+	oldfd=
+	if zmodload zsh/system 2>/dev/null && sysopen -r -o nofollow -u oldfd "$oldlog" 2>/dev/null &&
+		cat <&$oldfd >> "$logfile"; then
+		exec {oldfd}<&-
 		rm -f "$oldlog"
 		rmdir "${oldlog:h}" 2>/dev/null
 	else
+		[[ -n "$oldfd" ]] && exec {oldfd}<&-
 		printf 'Could not move %s into %s, kept it for the next run.\n' "$oldlog" "$logfile" >&2
 		log "Could not move $oldlog into this log, kept it for the next run."
 	fi

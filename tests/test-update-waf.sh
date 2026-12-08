@@ -117,6 +117,22 @@ check 'append fails: warning printed' grep -q "Could not move $oldlog" "$WORK/ou
 check 'append fails: update still ran' grep -qx 'reload nginx' "$WORK/log/systemctl"
 rm -rf "$olddir"
 
+# The old log is swapped for a symlink to a root-only file between the
+# script's symlink test and its read (cat stub, real cat after the swap):
+# the other file must not end up in the log.
+stub cat '[[ -n "$SWAP_TO" && -f "$OLDLOG" ]] && "'"$SAFE"'/rm" -f "$OLDLOG" && "'"$SAFE"'/ln" -s "$SWAP_TO" "$OLDLOG"
+exec "'"$SAFE"'/cat" "$@"'
+mkdir -p "$olddir"
+printf 'old\n' > "$oldlog"
+printf 'root-only secret line\n' > "$WORK/secret"
+rm -f "$logfile"
+LOG="$WORK/log" OLDLOG="$oldlog" SWAP_TO="$WORK/secret" "$ZSH_BIN" "$script" > "$WORK/out" 2>&1
+rm -f "$STUBS/cat"
+check 'old log swapped for a symlink: the other file is not copied into the log' \
+	bash -c '! grep -qs "root-only secret line" "$1"' _ "$logfile"
+check 'old log swapped for a symlink: the other file is untouched' grep -qx 'root-only secret line' "$WORK/secret"
+rm -rf "$olddir"
+
 # Not a regular file (a directory of that name): left alone.
 mkdir -p "$oldlog"
 run_waf 0
