@@ -7,11 +7,19 @@
 # Keep the output silent and the run as idempotent as possible:
 # - if navidrome is not running, start it
 # - if a newer GitHub release exists, download and deploy it
-# - no email in any case (cron mails only what is printed)
+# - no email for a normal run (cron mails only what is printed); a
+#   rejected download prints one line, so cron mails it
 #
 # The latest release is read from the public GitHub API (no token needed):
 #   https://api.github.com/repos/navidrome/navidrome/releases/latest
-# and the asset navidrome_<version>_linux_<ARCH>.tar.gz is deployed.
+# and the asset navidrome_<version>_linux_<ARCH>.tar.gz is deployed. The
+# asset URL must lie under the release's own download path
+#   https://github.com/navidrome/navidrome/releases/download/<tag>/
+# and the archive must match its sha256 in navidrome_checksums.txt of the
+# same release (needs sha256sum on the router); otherwise nothing is deployed
+# and the run ends with exit status 1. The checksum comes from the same
+# release over the same connection: it catches a damaged or swapped
+# download, not a hostile upstream release.
 # ARCH defaults to amd64; set it for other routers, e.g. ARCH=arm64 or
 # armv7 (see the asset names on the release page).
 #
@@ -57,6 +65,16 @@ if [ -z "$NEWID" ] || [ -z "$URL" ] || [ "$OLDID" = "$NEWID" ]; then
 	exit 0
 fi
 
+RELEASE_DIR="https://github.com/navidrome/navidrome/releases/download/$NEWID/"
+# NAME: the asset file name right under RELEASE_DIR (no further path).
+NAME="${URL#"$RELEASE_DIR"}"
+case "$NAME" in
+	"$URL" | */* | "")
+		printf 'navidrome %s: asset URL is outside %s, nothing deployed.\n' "$NEWID" "$RELEASE_DIR" >&2
+		exit 1
+		;;
+esac
+
 # set -e stops at a failed download or extraction: remove the archive then too.
 # After navidrome was stopped for the swap a failure must not leave it down
 # until the next cron run: put the old binary back if it is gone, start it.
@@ -71,6 +89,13 @@ cleanup() {
 trap cleanup EXIT
 rm -f "$ARCHIVE"
 wget -q -T 30 -O "$ARCHIVE" "$URL"
+SUMS="$(wget -q -T 30 -O - "${RELEASE_DIR}navidrome_checksums.txt")"
+WANT="$(printf '%s\n' "$SUMS" | awk -v name="$NAME" '$2 == name { print $1; exit }')"
+GOT="$(sha256sum "$ARCHIVE" | cut -d ' ' -f 1)"
+if [ -z "$WANT" ] || [ "$WANT" != "$GOT" ]; then
+	printf 'navidrome %s: %s does not match navidrome_checksums.txt, nothing deployed.\n' "$NEWID" "$NAME" >&2
+	exit 1
+fi
 tar -xzf "$ARCHIVE" -C "$STAGING/" navidrome
 rm -f "$ARCHIVE"
 sync
