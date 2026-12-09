@@ -57,6 +57,8 @@ for arg in abc '1&limit=5000'; do
 	rc=$?
 	check "argument \"$arg\": exit 2 (got $rc)" test "$rc" -eq 2
 	check "argument \"$arg\": no API request" test ! -s "$WORK/log/curl"
+	check "argument \"$arg\": the message does not point to a list above (none was shown)" \
+		bash -c 'grep -q "^Usage: .*numeric" "$1" && ! grep -q "listed above" "$1"' _ "$WORK/out"
 done
 
 run_arg 1 2

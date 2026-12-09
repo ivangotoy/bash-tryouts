@@ -46,7 +46,7 @@ else
 	read -r country_id
 fi
 if [[ ! "$country_id" =~ '^[0-9]+$' ]]; then
-	printf 'Usage: enter one of the numeric country IDs listed above, got "%s".\n' "$country_id" >&2
+	printf 'Usage: the country ID must be one of the numeric IDs in the country list, got "%s".\n' "$country_id" >&2
 	exit 2
 fi
 
