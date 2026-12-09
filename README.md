@@ -60,11 +60,22 @@ newest lines; no logrotate needed):
 - cron/blacklist.sh: ~/blacklist/status keeps its last 1000 lines.
 - cron/UPDATE-WAF-CORERULESETS-CRONJOB: /var/log/coreruleset-updates.log keeps its last 1000 lines.
 
+Settings read from the environment (set them on the cron or command
+line; every other setting is a variable at the top of the script):
+
+| Variable | Script | Default | Meaning |
+| --- | --- | --- | --- |
+| PHP_FPM | cron/alerter.sh | unset: any php-fpm version counts | watch this exact process name instead, e.g. `PHP_FPM=php-fpm8.2` |
+| ARCH | cron/navidrome-update-openwrt-ash | amd64 | release asset to deploy, `navidrome_<version>_linux_$ARCH.tar.gz`, e.g. `ARCH=arm64` or `armv7` |
+| JOBS | openwrt/ruter-upgrade | `$(nproc)` | parallel make jobs, e.g. `JOBS=8` |
+
 ## Linting and testing
 
     tools/lint.sh             # every tracked script
     tools/lint.sh cron/*.sh   # only these files
     tests/run.sh              # regression tests
+    tests/run.sh tests/test-lint.sh            # only these test files
+    REPO=/path/to/other/tree tests/run.sh      # test another checkout
 
 It picks the check from each file's shebang: `zsh -n`, `bash -n`, `sh -n`,
 and `busybox ash -n` (or `bash --posix -n` when busybox is missing) for
