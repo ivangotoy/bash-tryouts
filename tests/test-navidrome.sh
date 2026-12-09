@@ -87,6 +87,25 @@ check 'update: ID is the new tag' grep -qx 'v0.99.0' "$base/ID"
 check 'update: archive downloaded to $BASE (the disk), not $TMPDIR' test "$(cat "$WORK/log/download.target")" = "$base/navidrome.tar.gz"
 check 'update: archive removed, $TMPDIR untouched' test ! -e "$base/navidrome.tar.gz" -a -z "$(ls -A "$WORK/tmp")"
 
+# The deployed tag is the latest release: nothing downloaded or stopped.
+reset_base
+printf 'v0.99.0\n' > "$base/ID"
+run_update
+rc=$?
+check "same release: exit 0 (got $rc)" test "$rc" -eq 0
+check 'same release: nothing downloaded' test ! -e "$WORK/log/download.target"
+check 'same release: navidrome not stopped' bash -c '! grep -qs stop "$1"' _ "$WORK/log/init"
+check 'same release: old binary in place' grep -qx 'old binary' "$base/navidrome/navidrome"
+
+# No ID file yet (first run): the latest release is deployed.
+reset_base
+rm -f "$base/ID"
+run_update
+rc=$?
+check "first run without ID: exit 0 (got $rc)" test "$rc" -eq 0
+check 'first run without ID: new binary deployed' grep -qx 'new binary' "$base/navidrome/navidrome"
+check 'first run without ID: ID written' grep -qx 'v0.99.0' "$base/ID"
+
 reset_base
 run_update HANG=1
 rc=$?

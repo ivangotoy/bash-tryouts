@@ -10,8 +10,9 @@ mkdir -p "$WORK/log"
 stub systemctl 'printf "%s\n" "$*" >> "$LOG/systemctl"'
 stub tput 'exit 1'
 
+# run_switcher [CONF]: run on a copy of CONF (default: the repo's bg.conf).
 run_switcher() {
-	cp "$REPO/nordvpn/bg.conf" "$conf"
+	cp "${1:-$REPO/nordvpn/bg.conf}" "$conf"
 	LOG="$WORK/log" "$TIMEOUT_BIN" 10 "$UNSHARE_BIN" -r "$ZSH_BIN" "$script" > "$WORK/out" 2>&1
 }
 
@@ -26,7 +27,7 @@ check 'API timeout: config unchanged' cmp -s "$REPO/nordvpn/bg.conf" "$conf"
 # API answer from a fixture: bg7 is the least loaded server. The public IP
 # is answered only over https with TLS 1.3 (--tlsv1.3).
 stub curl 'case ${@: -1} in
-	*/v1/servers\?*) cat "$FIXTURES/nordvpn-servers-bg.json" ;;
+	*/v1/servers\?*) cat "${SERVERS_JSON:-$FIXTURES/nordvpn-servers-bg.json}" ;;
 	https://checkip.amazonaws.com) [[ " $* " == *" --tlsv1.3 "* ]] || exit 35; printf "198.51.100.1\n" ;;
 	*) exit 6 ;;
 esac'
@@ -42,6 +43,26 @@ check 'switch: PublicKey of bg7' grep -qx 'PublicKey = BBBBBBBBBBBBBBBBBBBBBBBBB
 check 'switch: wg-quick@bg restarted' grep -qx 'restart wg-quick@bg' "$WORK/log/systemctl"
 check 'switch: current IP shown (https)' grep -qx 'CURRENT IP IS: 198.51.100.1' "$WORK/out"
 check 'switch: new IP shown (https)' grep -qx 'NEW IP IS: 198.51.100.1' "$WORK/out"
+
+# The config already names the least loaded server with its key: no edit,
+# no restart.
+cp "$conf" "$WORK/bg7.conf"
+rm -f "$WORK/log/systemctl"
+run_switcher "$WORK/bg7.conf"
+rc=$?
+check "already the best: exit 0 (got $rc)" test "$rc" -eq 0
+check 'already the best: config unchanged' cmp -s "$WORK/bg7.conf" "$conf"
+check 'already the best: no restart' test ! -e "$WORK/log/systemctl"
+
+# The API answers a public key that is not a WireGuard key: no edit, no
+# restart, exit 1.
+sed 's|BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=|not-a-key|' "$FIXTURES/nordvpn-servers-bg.json" > "$WORK/servers-badkey.json"
+rm -f "$WORK/log/systemctl"
+SERVERS_JSON="$WORK/servers-badkey.json" run_switcher
+rc=$?
+check "invalid public key: exit 1 (got $rc)" test "$rc" -eq 1
+check 'invalid public key: config unchanged' cmp -s "$REPO/nordvpn/bg.conf" "$conf"
+check 'invalid public key: no restart' test ! -e "$WORK/log/systemctl"
 
 # The config cannot be edited (e.g. read-only /etc): no restart, exit 1.
 stub sed 'exit 4'

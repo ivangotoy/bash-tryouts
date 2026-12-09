@@ -14,13 +14,15 @@ printf '%s\n' "$home/Documents" > "$home/restic-includes.conf"
 
 stub google-drive-ocamlfuse 'printf "%s\n" "$*" >> "$LOG/gdrive"; : > "$LOG/mounted"'
 # restic stub; SIGNAL=INT|TERM: "backup" sends it to the script, like a
-# Ctrl-C or a kill during the backup. Like restic, "backup" fails (exit 1)
+# Ctrl-C or a kill during the backup; BACKUP_RC: exit status of "backup"
+# (3: snapshot made, some files could not be read). Like restic, "backup" fails (exit 1)
 # when its --files-from or --exclude-file file does not exist.
 stub restic 'printf "%s\n" "$*" >> "$LOG/restic"
 for a; do
 	case $a in --files-from=*|--exclude-file=*) [[ -f "${a#*=}" ]] || exit 1 ;; esac
 done
 [[ -n "$SIGNAL" && " $* " == *" backup "* ]] && kill -s "$SIGNAL" "$PPID"
+[[ " $* " == *" backup "* ]] && exit "${BACKUP_RC:-0}"
 exit 0'
 stub fusermount3 'printf "%s\n" "$*" >> "$LOG/fusermount3"; [[ -z "$STUCK" ]] && rm -f "$LOG/mounted"; exit 0'
 # mount stub: lists the drive while "$LOG/mounted" exists.
@@ -42,6 +44,14 @@ run_backup 1
 rc=$?
 check "drive stays mounted: exit 1 (got $rc)" test "$rc" -eq 1
 check 'drive stays mounted: not reported as unmounted' test "$(grep -c 'DIR UNMOUNTED' "$WORK/out")" -eq 0
+
+# restic exit 3 (some files unreadable, snapshot made): reported, not a
+# failure; old snapshots still pruned.
+BACKUP_RC=3 run_backup ''
+rc=$?
+check "backup incomplete (restic 3): exit 0 (got $rc)" test "$rc" -eq 0
+check 'backup incomplete (restic 3): reported' grep -q 'BACKUP INCOMPLETE' "$WORK/out"
+check 'backup incomplete (restic 3): forget/prune still ran' grep -q ' forget ' "$WORK/log/restic"
 
 for sig in INT:130 TERM:143; do
 	run_backup '' "${sig%%:*}"

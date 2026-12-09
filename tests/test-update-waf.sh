@@ -19,12 +19,14 @@ oldlog="$olddir/coreruleset-updates"
 # HANG=fetch|pull: that call never ends (a remote that stops answering).
 # ANCESTOR_RC: exit status of "merge-base --is-ancestor origin/main HEAD"
 # (default 1: behind; 0: up to date or only local commits on top; 128: git
-# error). Every call is logged to $LOG/git.
+# error); NOUPSTREAM: the branch has no upstream. Every call is logged to
+# $LOG/git.
 stub git 'printf "%s\n" "$*" >> "$LOG/git"
 case "$*" in
 	"fetch -q"|"pull -q") [[ "$*" == "${HANG:-x} -q" ]] && exec "'"$SLEEP_BIN"'" 30; exit 0 ;;
 	"merge-base --is-ancestor origin/main HEAD") exit "${ANCESTOR_RC:-1}" ;;
-	"rev-parse --abbrev-ref @{upstream}") printf "origin/main\n" ;;
+	"rev-parse --abbrev-ref @{upstream}") [[ -n "$NOUPSTREAM" ]] && exit 128; printf "origin/main\n" ;;
+	"rev-parse --abbrev-ref HEAD") printf "main\n" ;;
 	"rev-parse HEAD") printf "1111111111111111111111111111111111111111\n" ;;
 	"rev-parse origin/main") printf "2222222222222222222222222222222222222222\n" ;;
 	*) exit 1 ;;
@@ -67,6 +69,16 @@ rc=$?
 check "git cannot compare: exit 1 (got $rc)" test "$rc" -eq 1
 check 'git cannot compare: logged' grep -q 'Could not compare HEAD with origin/main' "$logfile"
 check 'git cannot compare: no pull, no reload' \
+	test "$(grep -c '^pull' "$WORK/log/git")" = 0 -a ! -e "$WORK/log/systemctl"
+
+# No upstream for the branch: an error that says how to set one, no pull,
+# no reload.
+rm -f "$logfile" "$WORK/log/systemctl" "$WORK/log/git"
+LOG="$WORK/log" NOUPSTREAM=1 "$ZSH_BIN" "$script" > "$WORK/out" 2>&1
+rc=$?
+check "no upstream: exit 1 (got $rc)" test "$rc" -eq 1
+check 'no upstream: logged with the fix' grep -q 'Branch main in .* has no upstream, set one with: git branch -u' "$logfile"
+check 'no upstream: no pull, no reload' \
 	test "$(grep -c '^pull' "$WORK/log/git")" = 0 -a ! -e "$WORK/log/systemctl"
 
 # A remote that stops answering must not hang the cron job: git fetch and
