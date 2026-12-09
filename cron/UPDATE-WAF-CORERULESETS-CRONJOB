@@ -14,8 +14,9 @@
 # vX.Y.Z tag (no -rc), and checks it out (detached HEAD) only when HEAD
 # does not contain it yet and "git verify-tag" accepts its signature; an
 # unverified tag is logged and nothing changes (exit 1). verify-tag needs
-# the CRS release signing key in root's GnuPG keyring (gpg --import it
-# once, as described in the CRS documentation on verifying releases).
+# the public key that signs the CRS release tags in root's GnuPG keyring:
+# import it once with gpg --import, then check by hand in the checkout
+# that "git verify-tag <newest vX.Y.Z tag>" says "Good signature".
 # Best started from a checkout of a release tag: a branch checkout that
 # already contains the newest tag stays where it is until a newer one.
 

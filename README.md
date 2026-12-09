@@ -70,7 +70,7 @@ Linting and testing):
 | PHP_FPM | cron/alerter.sh | unset: any php-fpm version counts | watch this exact process name instead, e.g. `PHP_FPM=php-fpm8.2` |
 | ARCH | cron/navidrome-update-openwrt-ash | amd64 | release asset to deploy, `navidrome_<version>_linux_$ARCH.tar.gz`, e.g. `ARCH=arm64` or `armv7` |
 | JOBS | openwrt/ruter-upgrade | `$(nproc)` | parallel make jobs, e.g. `JOBS=8` |
-| CRS_FOLLOW | cron/UPDATE-WAF-CORERULESETS-CRONJOB | branch | `tags`: check out the newest vX.Y.Z release tag only when `git verify-tag` accepts it (the CRS signing key must be in root's GnuPG keyring; see the script header) |
+| CRS_FOLLOW | cron/UPDATE-WAF-CORERULESETS-CRONJOB | branch | `tags`: check out the newest vX.Y.Z release tag only when `git verify-tag` accepts it (the key that signs the CRS release tags must be in root's GnuPG keyring; check by hand with `git verify-tag` first, see the script header) |
 
 ## Linting and testing
 
