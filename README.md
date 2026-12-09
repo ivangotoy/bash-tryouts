@@ -60,8 +60,10 @@ newest lines; no logrotate needed):
 - cron/blacklist.sh: ~/blacklist/status keeps its last 1000 lines.
 - cron/UPDATE-WAF-CORERULESETS-CRONJOB: /var/log/coreruleset-updates.log keeps its last 1000 lines.
 
-Settings read from the environment (set them on the cron or command
-line; every other setting is a variable at the top of the script):
+Script settings read from the environment (set them on the cron or
+command line; the scripts' other settings are variables in the script
+itself; the test and lint tools take REPO, SHELLCHECK and TMPDIR, see
+Linting and testing):
 
 | Variable | Script | Default | Meaning |
 | --- | --- | --- | --- |
