@@ -52,7 +52,10 @@ best="$(curl $curl_opts "https://api.nordvpn.com/v1/servers?filters\[servers_tec
 new="${${best%% *}%%.*}"
 newkey="${best#* }"
 
-printf 'CURRENT IP IS: %s\n' "$(curl $curl_opts "$ip_url")"
+# The answer is printed: only its printable characters (no terminal
+# escape sequences).
+ip="$(curl $curl_opts "$ip_url")"
+printf 'CURRENT IP IS: %s\n' "${ip//[^[:print:]]/}"
 
 if [[ ! "$old" =~ '^bg[0-9]+$' ]]; then
 	printf 'No bgNN.nordvpn.com Endpoint found in %s, no changes will be made.\n' "$file"
@@ -90,4 +93,5 @@ if [[ "$old" != "$new" || "$oldkey" != "$newkey" ]]; then
 else
 	printf 'Server %s is still the best in the group no changes will be made.\n' "$old"
 fi
-printf 'NEW IP IS: %s\n' "$(curl $curl_opts "$ip_url")"
+ip="$(curl $curl_opts "$ip_url")"
+printf 'NEW IP IS: %s\n' "${ip//[^[:print:]]/}"

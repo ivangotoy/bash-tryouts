@@ -25,10 +25,11 @@ check "API timeout: exit 1 (got $rc)" test "$rc" -eq 1
 check 'API timeout: config unchanged' cmp -s "$REPO/nordvpn/bg.conf" "$conf"
 
 # API answer from a fixture: bg7 is the least loaded server. The public IP
-# is answered only over https with TLS 1.3 (--tlsv1.3).
+# is answered only over https with TLS 1.3 (--tlsv1.3); CHECKIP: the answer
+# (printf %b escapes).
 stub curl 'case ${@: -1} in
 	*/v1/servers\?*) cat "${SERVERS_JSON:-$FIXTURES/nordvpn-servers-bg.json}" ;;
-	https://checkip.amazonaws.com) [[ " $* " == *" --tlsv1.3 "* ]] || exit 35; printf "198.51.100.1\n" ;;
+	https://checkip.amazonaws.com) [[ " $* " == *" --tlsv1.3 "* ]] || exit 35; printf "%b\n" "${CHECKIP:-198.51.100.1}" ;;
 	*) exit 6 ;;
 esac'
 FIXTURES="$(dirname "$0")/fixtures"
@@ -63,6 +64,14 @@ rc=$?
 check "invalid public key: exit 1 (got $rc)" test "$rc" -eq 1
 check 'invalid public key: config unchanged' cmp -s "$REPO/nordvpn/bg.conf" "$conf"
 check 'invalid public key: no restart' test ! -e "$WORK/log/systemctl"
+
+# Control characters in the public IP answer (terminal escape sequences)
+# are not printed.
+CHECKIP='198.51.100.1\033]2;title\007\0302\02330m' run_switcher
+rc=$?
+check "control characters in the IP answer: exit 0 (got $rc)" test "$rc" -eq 0
+check "control characters in the IP answer: only the printable part shown (got: $(grep -a 'IP IS' "$WORK/out" | LC_ALL=C tr -c '[:print:]\n' '#' | tr '\n' ' '))" \
+	test "$(grep -ac '^\(CURRENT\|NEW\) IP IS: 198.51.100.1\]2;title0m$' "$WORK/out")" = 2
 
 # The config cannot be edited (e.g. read-only /etc): no restart, exit 1.
 stub sed 'exit 4'
