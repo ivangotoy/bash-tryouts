@@ -7,6 +7,17 @@
 # ModSecurity OWASP Core Rule Set (WAF rules) git checkout up to date.
 # Run it once a day or every other day, that is just fine.
 # A Set-and-Forget solution.
+#
+# By default it follows the branch that is checked out (git pull). With
+# CRS_FOLLOW=tags in the environment (e.g. on the crontab line) it follows
+# signed CRS releases instead: it fetches the tags, takes the newest plain
+# vX.Y.Z tag (no -rc), and checks it out (detached HEAD) only when HEAD
+# does not contain it yet and "git verify-tag" accepts its signature; an
+# unverified tag is logged and nothing changes (exit 1). verify-tag needs
+# the CRS release signing key in root's GnuPG keyring (gpg --import it
+# once, as described in the CRS documentation on verifying releases).
+# Best started from a checkout of a release tag: a branch checkout that
+# already contains the newest tag stays where it is until a newer one.
 
 export LC_ALL=C
 export LANG=C
@@ -60,13 +71,67 @@ fi
 
 cd "$repo" || exit 1
 
+follow="${CRS_FOLLOW:-branch}"
+if [[ "$follow" != branch && "$follow" != tags ]]; then
+	log "CRS_FOLLOW=$follow is neither branch nor tags, nothing changed."
+	printf 'CRS_FOLLOW must be branch or tags, got "%s"; nothing changed.\n' "$follow" >&2
+	exit 2
+fi
+
 # git fetch and git pull give up after this many seconds, so a remote that
 # stops answering does not hang the cron job.
 net_timeout=300
 
-if ! timeout "$net_timeout" git fetch -q; then
+fetch_opts=(-q)
+[[ "$follow" == tags ]] && fetch_opts+=(--tags)
+if ! timeout "$net_timeout" git fetch $fetch_opts; then
 	log "git fetch failed, nothing changed."
 	exit 1
+fi
+
+# activate MESSAGE: reload nginx so it loads the new rules, log MESSAGE;
+# a failed reload is logged and ends the run with exit status 1.
+activate() {
+	sync &>/dev/null
+	if ! systemctl reload nginx &>/dev/null; then
+		log "Coreruleset updated from git, but the nginx reload failed! The new rules are not active."
+		printf 'Coreruleset updated in %s, but systemctl reload nginx failed; check: nginx -t\n' "$repo" >&2
+		exit 1
+	fi
+	log "$1"
+}
+
+if [[ "$follow" == tags ]]; then
+	newest="$(git tag -l 'v*' | rg '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)"
+	if [[ -z "$newest" ]]; then
+		log "No vX.Y.Z release tag in $repo, nothing changed."
+		printf 'No vX.Y.Z release tag in %s, nothing changed.\n' "$repo" >&2
+		exit 1
+	fi
+	# 0: HEAD already contains the newest release, 1: it does not, else error.
+	git merge-base --is-ancestor "refs/tags/$newest" HEAD 2>/dev/null
+	behind=$?
+	if (( behind > 1 )); then
+		log "Could not compare HEAD with $newest in $repo, nothing changed."
+		printf 'git could not compare HEAD with %s in %s, nothing changed.\n' "$newest" "$repo" >&2
+		exit 1
+	fi
+	if (( behind == 0 )); then
+		log "Just another CRONJOB run - no updates!"
+		exit 0
+	fi
+	if ! git verify-tag "$newest" &>/dev/null; then
+		log "Release $newest is not verified (git verify-tag failed: unsigned, bad signature or signing key not in the keyring), nothing changed."
+		printf 'Release tag %s in %s is not verified by git verify-tag, nothing changed.\n' "$newest" "$repo" >&2
+		exit 1
+	fi
+	if ! git checkout -q --detach "refs/tags/$newest" &>/dev/null; then
+		log "Release $newest verified but git checkout failed, nothing changed."
+		printf 'git checkout of %s in %s failed.\n' "$newest" "$repo" >&2
+		exit 1
+	fi
+	activate "Coreruleset updated to the signed release $newest! GG!!"
+	exit 0
 fi
 
 # Follow whatever branch is checked out (e.g. main for CRS v4) and its upstream.
@@ -95,13 +160,7 @@ fi
 
 if (( behind == 1 )); then
 	if timeout "$net_timeout" git pull -q &>/dev/null; then
-		sync &>/dev/null
-		if ! systemctl reload nginx &>/dev/null; then
-			log "Coreruleset updated from git, but the nginx reload failed! The new rules are not active."
-			printf 'Coreruleset updated in %s, but systemctl reload nginx failed; check: nginx -t\n' "$repo" >&2
-			exit 1
-		fi
-		log "Coreruleset updated from git! GG!!"
+		activate "Coreruleset updated from git! GG!!"
 	else
 		log "Coreruleset update found but git pull failed!"
 		exit 1

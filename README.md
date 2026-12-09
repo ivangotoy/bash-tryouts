@@ -33,7 +33,7 @@ the typical bash scripting standards:
 | --- | --- | --- | --- |
 | cron/alerter.sh | zsh | server, cron | mails (sendmail/msmtp) when nginx, php-fpm, mariadb or tvheadend is not running |
 | cron/blacklist.sh | zsh | server, root cron | bans IPs that probe nginx for exploits, via ipset + iptables; `blacklist.sh -n` (`--dry-run`) only prints the addresses it would ban: no root, no changes |
-| cron/UPDATE-WAF-CORERULESETS-CRONJOB | zsh | server, root cron | git pulls the ModSecurity Core Rule Set and reloads nginx |
+| cron/UPDATE-WAF-CORERULESETS-CRONJOB | zsh | server, root cron | git pulls the ModSecurity Core Rule Set and reloads nginx; with `CRS_FOLLOW=tags` it follows signed release tags instead (git verify-tag) |
 | cron/navidrome-update-openwrt-ash | busybox ash | OpenWrt router, cron | updates Navidrome from the latest GitHub release (linux_$ARCH asset, checked against the release sha256 checksums) |
 | cron/PROTIP-DNS-ADBLOCK-ADVICE.txt | - | - | dnscrypt-proxy 2 as an ad blocker |
 | macgen/macgen | zsh | desktop | all 16.7M MACs for a prefix, shuffled, optionally split |
@@ -70,6 +70,7 @@ Linting and testing):
 | PHP_FPM | cron/alerter.sh | unset: any php-fpm version counts | watch this exact process name instead, e.g. `PHP_FPM=php-fpm8.2` |
 | ARCH | cron/navidrome-update-openwrt-ash | amd64 | release asset to deploy, `navidrome_<version>_linux_$ARCH.tar.gz`, e.g. `ARCH=arm64` or `armv7` |
 | JOBS | openwrt/ruter-upgrade | `$(nproc)` | parallel make jobs, e.g. `JOBS=8` |
+| CRS_FOLLOW | cron/UPDATE-WAF-CORERULESETS-CRONJOB | branch | `tags`: check out the newest vX.Y.Z release tag only when `git verify-tag` accepts it (the CRS signing key must be in root's GnuPG keyring; see the script header) |
 
 ## Linting and testing
 

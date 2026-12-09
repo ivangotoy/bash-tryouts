@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # cron/UPDATE-WAF-CORERULESETS-CRONJOB (on a copy whose repo and log paths
-# point to scratch): a failed nginx reload after an update is an error; a
+# point to scratch): with CRS_FOLLOW=tags only a release tag that
+# git verify-tag accepts is checked out; a failed nginx reload after an update is an error; a
 # checkout whose upstream is already in HEAD is not updated; the
 # pre-move log ~/alerter/coreruleset-updates is moved into the log once.
 . "$(dirname "$0")/lib.sh"
@@ -20,10 +21,18 @@ oldlog="$olddir/coreruleset-updates"
 # ANCESTOR_RC: exit status of "merge-base --is-ancestor origin/main HEAD"
 # (default 1: behind; 0: up to date or only local commits on top; 128: git
 # error); NOUPSTREAM: the branch has no upstream. Every call is logged to
-# $LOG/git.
+# $LOG/git. Tags mode (CRS_FOLLOW=tags): "tag -l v*" lists $TAGS;
+# TAG_ANCESTOR_RC: exit status of "merge-base --is-ancestor refs/tags/..."
+# (default 1: HEAD does not contain it); VERIFY_RC: exit status of
+# "verify-tag" (default 0: signature good).
 stub git 'printf "%s\n" "$*" >> "$LOG/git"
 case "$*" in
 	"fetch -q"|"pull -q") [[ "$*" == "${HANG:-x} -q" ]] && exec "'"$SLEEP_BIN"'" 30; exit 0 ;;
+	"fetch -q --tags") exit 0 ;;
+	"tag -l v*") printf "%s\n" $TAGS ;;
+	"merge-base --is-ancestor refs/tags/"*" HEAD") exit "${TAG_ANCESTOR_RC:-1}" ;;
+	"verify-tag "*) exit "${VERIFY_RC:-0}" ;;
+	"checkout -q --detach refs/tags/"*) exit 0 ;;
 	"merge-base --is-ancestor origin/main HEAD") exit "${ANCESTOR_RC:-1}" ;;
 	"rev-parse --abbrev-ref @{upstream}") [[ -n "$NOUPSTREAM" ]] && exit 128; printf "origin/main\n" ;;
 	"rev-parse --abbrev-ref HEAD") printf "main\n" ;;
@@ -80,6 +89,49 @@ check "no upstream: exit 1 (got $rc)" test "$rc" -eq 1
 check 'no upstream: logged with the fix' grep -q 'Branch main in .* has no upstream, set one with: git branch -u' "$logfile"
 check 'no upstream: no pull, no reload' \
 	test "$(grep -c '^pull' "$WORK/log/git")" = 0 -a ! -e "$WORK/log/systemctl"
+
+# CRS_FOLLOW=tags: the newest plain vX.Y.Z tag (by version, not by name;
+# no -rc) is checked out only when HEAD does not contain it and
+# git verify-tag accepts it; no branch pull in this mode.
+tags='v4.9.0 v4.30.0 v4.31.0 v4.32.0-rc1 v3.3.5'
+waf_tags() {
+	rm -f "$logfile" "$WORK/log/systemctl" "$WORK/log/git"
+	env LOG="$WORK/log" CRS_FOLLOW=tags TAGS="$tags" "$@" "$ZSH_BIN" "$script" > "$WORK/out" 2>&1
+}
+waf_tags
+rc=$?
+check "tags, verified release: exit 0 (got $rc)" test "$rc" -eq 0
+check "tags, verified release: v4.31.0 verified and checked out (git: $(grep -E 'verify|checkout' "$WORK/log/git" | tr '\n' ' '))" \
+	test "$(grep -E '^(verify-tag|checkout) ' "$WORK/log/git" | tr '\n' '|')" = 'verify-tag v4.31.0|checkout -q --detach refs/tags/v4.31.0|'
+check 'tags, verified release: nginx reloaded, logged' \
+	bash -c 'grep -qx "reload nginx" "$1" && grep -q "updated to the signed release v4.31.0" "$2"' _ "$WORK/log/systemctl" "$logfile"
+check 'tags, verified release: no branch pull' test "$(grep -c '^pull' "$WORK/log/git")" = 0
+
+waf_tags VERIFY_RC=1
+rc=$?
+check "tags, signature not verified: exit 1 (got $rc)" test "$rc" -eq 1
+check 'tags, signature not verified: no checkout, no pull, no reload' \
+	test "$(grep -cE '^(checkout|pull)' "$WORK/log/git")" = 0 -a ! -e "$WORK/log/systemctl"
+check 'tags, signature not verified: logged and on stderr' \
+	bash -c 'grep -q "Release v4.31.0 is not verified" "$1" && grep -q "not verified by git verify-tag" "$2"' _ "$logfile" "$WORK/out"
+
+waf_tags TAG_ANCESTOR_RC=0
+rc=$?
+check "tags, HEAD has the newest release: exit 0 (got $rc)" test "$rc" -eq 0
+check 'tags, HEAD has the newest release: no checkout, no reload, no updates logged' \
+	bash -c '! grep -q "^checkout" "$1" && [[ ! -e "$2" ]] && grep -q "no updates" "$3"' _ "$WORK/log/git" "$WORK/log/systemctl" "$logfile"
+
+tags='v4.32.0-rc1 main-snapshot'
+waf_tags
+rc=$?
+check "tags, no release tag: exit 1 (got $rc)" test "$rc" -eq 1
+check 'tags, no release tag: no checkout, no reload' \
+	test "$(grep -c '^checkout' "$WORK/log/git")" = 0 -a ! -e "$WORK/log/systemctl"
+
+waf_tags CRS_FOLLOW=release
+rc=$?
+check "CRS_FOLLOW neither branch nor tags: exit 2 (got $rc)" test "$rc" -eq 2
+check 'CRS_FOLLOW neither branch nor tags: nothing fetched' test ! -e "$WORK/log/git"
 
 # A remote that stops answering must not hang the cron job: git fetch and
 # git pull run under timeout (the timeout stub gives them 2 seconds).
