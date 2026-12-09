@@ -103,7 +103,9 @@ v6=(${(M)ips:#*:*})
 v4=(${ips:#*:*})
 
 if (( dry_run )); then
-	print -rl -- $v4 $v6
+	# Nothing to ban: no output at all (print -rl with no words prints an
+	# empty line).
+	(( ${#ips} )) && print -rl -- $v4 $v6
 	exit 0
 fi
 
