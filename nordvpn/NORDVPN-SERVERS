@@ -15,6 +15,9 @@
 #
 # The number must be a numeric country ID from the list, anything else is a
 # usage error.
+#
+# With the country ID as the argument (NORDVPN-SERVERS 33) the list and the
+# question are skipped and only the server table is printed.
 
 export LC_ALL=C
 export LANG=C
@@ -23,16 +26,23 @@ setopt pipefail
 limit=20
 curl_opts=(--max-time 30 --tlsv1.3 --silent --show-error --fail --compressed -4)
 
-# Show countries:
-printf 'AVAILABLE COUNTRIES + THEIR NUMERIC CODES:\n'
-printf '#########################################:\n'
-if ! curl $curl_opts "https://api.nordvpn.com/v1/servers/countries" | jq --raw-output '.[] | [.id, .name] | @tsv' | column -c 70; then
-	printf 'Could not get the country list from the NordVPN API.\n' >&2
-	exit 1
-fi
+if (( $# > 1 )); then
+	printf 'Usage: %s [country-id]\n' "$0" >&2
+	exit 2
+elif (( $# == 1 )); then
+	country_id="$1"
+else
+	# Show countries:
+	printf 'AVAILABLE COUNTRIES + THEIR NUMERIC CODES:\n'
+	printf '#########################################:\n'
+	if ! curl $curl_opts "https://api.nordvpn.com/v1/servers/countries" | jq --raw-output '.[] | [.id, .name] | @tsv' | column -c 70; then
+		printf 'Could not get the country list from the NordVPN API.\n' >&2
+		exit 1
+	fi
 
-printf 'PLEASE ENTER YOUR DESIRED COUNTRY NUMERIC CODE AND PRESS ENTER:\n'
-read -r country_id
+	printf 'PLEASE ENTER YOUR DESIRED COUNTRY NUMERIC CODE AND PRESS ENTER:\n'
+	read -r country_id
+fi
 if [[ ! "$country_id" =~ '^[0-9]+$' ]]; then
 	printf 'Usage: enter one of the numeric country IDs listed above, got "%s".\n' "$country_id" >&2
 	exit 2

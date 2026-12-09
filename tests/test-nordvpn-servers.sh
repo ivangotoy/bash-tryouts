@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # nordvpn/NORDVPN-SERVERS: a failed server list request is an error, not an
-# empty table with exit status 0.
+# empty table with exit status 0; the country ID can be given as the
+# argument (no country list, no question).
 . "$(dirname "$0")/lib.sh"
 
 fixtures="$(dirname "$0")/fixtures"
@@ -36,5 +37,31 @@ for answer in 'abc' '1&limit=5000' ''; do
 	check "answer \"$answer\": exit 2 (got $rc)" test "$rc" -eq 2
 	check "answer \"$answer\": no server list request" test "$(grep -c '/servers?' "$WORK/log/curl")" -eq 0
 done
+
+# run_arg ARG...: the country ID as argument, nothing on stdin.
+run_arg() {
+	rm -f "$WORK/log/curl"
+	LOG="$WORK/log" FIXTURES="$fixtures" "$ZSH_BIN" "$REPO/nordvpn/NORDVPN-SERVERS" "$@" < /dev/null > "$WORK/out" 2>&1
+}
+
+run_arg 1
+rc=$?
+check "country ID as argument: exit 0 (got $rc)" test "$rc" -eq 0
+check 'country ID as argument: server table printed' grep -q 'xa7.nordvpn.example' "$WORK/out"
+check 'country ID as argument: no country list request, no question' \
+	test "$(grep -c '/servers/countries' "$WORK/log/curl")$(grep -c 'PLEASE ENTER' "$WORK/out")" = 00
+check 'country ID as argument: it is the one asked for' grep -qF 'country_id\]=1&' "$WORK/log/curl"
+
+for arg in abc '1&limit=5000'; do
+	run_arg "$arg"
+	rc=$?
+	check "argument \"$arg\": exit 2 (got $rc)" test "$rc" -eq 2
+	check "argument \"$arg\": no API request" test ! -s "$WORK/log/curl"
+done
+
+run_arg 1 2
+rc=$?
+check "two arguments: exit 2 (got $rc)" test "$rc" -eq 2
+check 'two arguments: usage shown' grep -q '^Usage: .*\[country-id\]' "$WORK/out"
 
 done_testing
