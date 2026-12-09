@@ -42,7 +42,7 @@ the typical bash scripting standards:
 | nordvpn/SERVER-SWITCHER | zsh | desktop, root | moves wg-quick@bg to the least loaded Bulgarian server |
 | nordvpn/bg.conf | - | - | template WireGuard config for SERVER-SWITCHER |
 | openwrt/ruter-upgrade | zsh | build machine | builds x86 OpenWrt and sysupgrades the router over ssh |
-| restic-backup/BACKUP-SCRIPT | zsh | desktop | restic backup to a google-drive-ocamlfuse mount |
+| restic-backup/BACKUP-SCRIPT | zsh | desktop | restic backup to a google-drive-ocamlfuse mount; a failed step shows restic's error message |
 | roborock/* | zsh / sh | desktop / vacuum | music and radio on a rooted Roborock, see roborock/Readme.txt |
 | system/IP-INFO | zsh | any | LAN and public IP |
 | system/bulk-apk-installer.sh | zsh | desktop | adb install of every apk in the current directory tree |

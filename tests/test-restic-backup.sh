@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# restic-backup/BACKUP-SCRIPT: a Google Drive mount that does not go away
+# restic-backup/BACKUP-SCRIPT: a failed restic step shows restic's error
+# message; a Google Drive mount that does not go away
 # after the backup is reported as a failure, not as "UNMOUNTED"; an
 # interrupted run (INT/TERM) still unlocks and unmounts, exit 130/143; a
 # password file readable by group/other gets a warning, the backup still runs;
@@ -15,9 +16,12 @@ printf '%s\n' "$home/Documents" > "$home/restic-includes.conf"
 stub google-drive-ocamlfuse 'printf "%s\n" "$*" >> "$LOG/gdrive"; : > "$LOG/mounted"'
 # restic stub; SIGNAL=INT|TERM: "backup" sends it to the script, like a
 # Ctrl-C or a kill during the backup; BACKUP_RC: exit status of "backup"
-# (3: snapshot made, some files could not be read). Like restic, "backup" fails (exit 1)
+# (3: snapshot made, some files could not be read); UNLOCK_FAIL: "unlock"
+# fails the way restic does with a wrong password (message on stderr,
+# exit 12). Like restic, "backup" fails (exit 1)
 # when its --files-from or --exclude-file file does not exist.
 stub restic 'printf "%s\n" "$*" >> "$LOG/restic"
+[[ -n "$UNLOCK_FAIL" && " $* " == *" unlock "* ]] && { printf "Fatal: wrong password or no key found\n" >&2; exit 12; }
 for a; do
 	case $a in --files-from=*|--exclude-file=*) [[ -f "${a#*=}" ]] || exit 1 ;; esac
 done
@@ -52,6 +56,15 @@ rc=$?
 check "backup incomplete (restic 3): exit 0 (got $rc)" test "$rc" -eq 0
 check 'backup incomplete (restic 3): reported' grep -q 'BACKUP INCOMPLETE' "$WORK/out"
 check 'backup incomplete (restic 3): forget/prune still ran' grep -q ' forget ' "$WORK/log/restic"
+
+# A failing restic step shows restic's own error message, not only FAILED.
+UNLOCK_FAIL=1 run_backup ''
+rc=$?
+check "restic unlock fails: exit 1 (got $rc)" test "$rc" -eq 1
+check 'restic unlock fails: reported as failed' grep -q 'UNLOCK FAILED' "$WORK/out"
+check "restic unlock fails: restic's message shown (stderr: $(head -c 200 "$WORK/err"))" \
+	grep -q '^Fatal: wrong password or no key found' "$WORK/err"
+check 'restic unlock fails: drive unmounted' test ! -e "$WORK/log/mounted"
 
 for sig in INT:130 TERM:143; do
 	run_backup '' "${sig%%:*}"

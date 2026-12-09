@@ -67,6 +67,8 @@ if [[ -f "$RESTIC_PASSWORD_FILE" ]] && perms="$(stat -L -c %a "$RESTIC_PASSWORD_
 		"$RESTIC_PASSWORD_FILE" "$perms" "$RESTIC_PASSWORD_FILE" >&2
 fi
 
+# restic runs quiet (-q, stdout discarded); its error messages stay on
+# stderr, so a FAILED step below shows why.
 restic=(restic --cleanup-cache --compression max -q)
 
 # Terminal colors:
@@ -148,17 +150,17 @@ if [[ ! -f "${RESTIC_REPOSITORY}/config" ]]; then
 	fail "REPOSITORY CHECK"
 fi
 
-$restic unlock &>/dev/null || fail "UNLOCK"
+$restic unlock >/dev/null || fail "UNLOCK"
 step "$yellow" "UNLOCK COMPLETE"
 # Exit code 3 means a snapshot was made but some files could not be read.
-$restic backup --files-from="$includes" --exclude-file="$excludes" &>/dev/null
+$restic backup --files-from="$includes" --exclude-file="$excludes" >/dev/null
 rc=$?
 (( rc == 0 || rc == 3 )) || fail "BACKUP"
 (( rc == 3 )) && step "$brown" "BACKUP INCOMPLETE, SOME FILES COULD NOT BE READ"
 step "$lightcyan" "BACKUP COMPLETE"
-$restic forget --keep-last "$keep_last" --prune &>/dev/null || fail "FORGET/PRUNE"
+$restic forget --keep-last "$keep_last" --prune >/dev/null || fail "FORGET/PRUNE"
 step "$lightblue" "OLDEST SNAPSHOT DELETED"
-$restic unlock &>/dev/null || fail "UNLOCK"
+$restic unlock >/dev/null || fail "UNLOCK"
 step "$red" "REPO UNLOCKED FOR NEXT BACKUP"
 
 fusermount3 -u "$mount" &>/dev/null
