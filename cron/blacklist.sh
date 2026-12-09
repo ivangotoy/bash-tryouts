@@ -28,6 +28,11 @@
 # and blacklist6-new and swaps those with the live sets (no moment without
 # bans); ~/blacklist/status gets one line per run and keeps its newest
 # 1000 lines.
+#
+# Dry run: blacklist.sh -n (or --dry-run) only reads the log and prints the
+# addresses it would ban, one per line (IPv4 first, then IPv6), and exits
+# 0; it needs no root (only read access to the log) and changes nothing:
+# no ipset, iptables or ~/blacklist.
 
 export LC_ALL=C
 export LANG=C
@@ -50,7 +55,17 @@ bad='jndi|system\.php|actuator|kerbynet|RadEditorProvider|telerikwebui|Telerik\.
 # Only requests answered with one of these status codes earn a ban.
 codes=(301 302 400 403 404 499)
 
-if [[ "$EUID" -ne 0 ]]; then
+dry_run=0
+case "$*" in
+	'') ;;
+	-n|--dry-run) dry_run=1 ;;
+	*)
+		printf 'Usage: %s [-n|--dry-run]\n' "$0" >&2
+		exit 2
+		;;
+esac
+
+if (( ! dry_run )) && [[ "$EUID" -ne 0 ]]; then
 	printf 'This script must be run as root! sudo %s\n' "$0"
 	exit 1
 fi
@@ -58,6 +73,38 @@ fi
 if [[ ! -f "$log" ]]; then
 	printf '%s not found! If you have one - provide proper location in this script and retry.\n' "$log"
 	exit 1
+fi
+
+# Combined log format, split on double quotes (nginx escapes quotes inside
+# fields as \x22): $1 = 'IP - user [date] ', $2 = 'METHOD TARGET PROTO',
+# $3 = ' STATUS BYTES '. One line per banned IP.
+# The sets are only replaced once the new list was read and saved.
+if ! list="$(GOOD="${(j: :)myip}" CODES="${(j: :)codes}" BAD="$bad" awk -F '"' '
+BEGIN {
+	n = split(ENVIRON["GOOD"], g, " "); for (i = 1; i <= n; i++) good[g[i]] = 1
+	n = split(ENVIRON["CODES"], c, " "); for (i = 1; i <= n; i++) code[c[i]] = 1
+	bad = ENVIRON["BAD"]
+}
+{
+	split($1, a, " "); ip = a[1]
+	split($2, r, " "); target = r[2]
+	split($3, st, " "); status = st[1]
+	if (ip == "" || (ip in good) || (ip in seen) || !(status in code)) next
+	# Only single IPv4/IPv6 addresses go to ipset: no network, range or name.
+	if (ip !~ /^[0-9.]+$/ && ip !~ /^[0-9A-Fa-f.]*:[0-9A-Fa-f:.]*$/) next
+	if (target ~ bad) { seen[ip] = 1; print ip }
+}' "$log" | sort)"; then
+	printf 'Could not read %s, the ban lists were not changed.\n' "$log" >&2
+	exit 1
+fi
+
+ips=(${(f)list})
+v6=(${(M)ips:#*:*})
+v4=(${ips:#*:*})
+
+if (( dry_run )); then
+	print -rl -- $v4 $v6
+	exit 0
 fi
 
 mkdir -p "$statedir"
@@ -89,33 +136,6 @@ for family in '' 6; do
 		ip${family}tables -I INPUT -m set --match-set "blacklist$family" src -j DROP
 	fi
 done
-
-# Combined log format, split on double quotes (nginx escapes quotes inside
-# fields as \x22): $1 = 'IP - user [date] ', $2 = 'METHOD TARGET PROTO',
-# $3 = ' STATUS BYTES '. One line per banned IP.
-# The sets are only replaced once the new list was read and saved.
-if ! list="$(GOOD="${(j: :)myip}" CODES="${(j: :)codes}" BAD="$bad" awk -F '"' '
-BEGIN {
-	n = split(ENVIRON["GOOD"], g, " "); for (i = 1; i <= n; i++) good[g[i]] = 1
-	n = split(ENVIRON["CODES"], c, " "); for (i = 1; i <= n; i++) code[c[i]] = 1
-	bad = ENVIRON["BAD"]
-}
-{
-	split($1, a, " "); ip = a[1]
-	split($2, r, " "); target = r[2]
-	split($3, st, " "); status = st[1]
-	if (ip == "" || (ip in good) || (ip in seen) || !(status in code)) next
-	# Only single IPv4/IPv6 addresses go to ipset: no network, range or name.
-	if (ip !~ /^[0-9.]+$/ && ip !~ /^[0-9A-Fa-f.]*:[0-9A-Fa-f:.]*$/) next
-	if (target ~ bad) { seen[ip] = 1; print ip }
-}' "$log" | sort)"; then
-	printf 'Could not read %s, the ban lists were not changed.\n' "$log" >&2
-	exit 1
-fi
-
-ips=(${(f)list})
-v6=(${(M)ips:#*:*})
-v4=(${ips:#*:*})
 
 # One print, so its exit status covers the whole file.
 if ! print -rl -- \

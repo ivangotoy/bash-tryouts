@@ -32,7 +32,7 @@ the typical bash scripting standards:
 | Path | Shell | Runs on | What it does |
 | --- | --- | --- | --- |
 | cron/alerter.sh | zsh | server, cron | mails (sendmail/msmtp) when nginx, php-fpm, mariadb or tvheadend is not running |
-| cron/blacklist.sh | zsh | server, root cron | bans IPs that probe nginx for exploits, via ipset + iptables |
+| cron/blacklist.sh | zsh | server, root cron | bans IPs that probe nginx for exploits, via ipset + iptables; `blacklist.sh -n` (`--dry-run`) only prints the addresses it would ban: no root, no changes |
 | cron/UPDATE-WAF-CORERULESETS-CRONJOB | zsh | server, root cron | git pulls the ModSecurity Core Rule Set and reloads nginx |
 | cron/navidrome-update-openwrt-ash | busybox ash | OpenWrt router, cron | updates Navidrome from the latest GitHub release (linux_$ARCH asset, checked against the release sha256 checksums) |
 | cron/PROTIP-DNS-ADBLOCK-ADVICE.txt | - | - | dnscrypt-proxy 2 as an ad blocker |

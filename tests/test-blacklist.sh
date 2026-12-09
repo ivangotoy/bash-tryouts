@@ -46,7 +46,8 @@ run_blacklist() {
 	HOME="$home" LOG="$WORK/log" "$@" "$UNSHARE_BIN" -r "$ZSH_BIN" "$script" > "$WORK/out" 2>&1
 }
 
-ipset_log() { grep -cE "$1" "$WORK/log/ipset" 2>/dev/null; }
+# ipset_log ERE: how many ipset calls match (0 when ipset was never called).
+ipset_log() { [[ -e "$WORK/log/ipset" ]] || { printf '0\n'; return; }; grep -cE "$1" "$WORK/log/ipset"; }
 # The live sets are emptied or removed by flush/destroy, or filled by a
 # restore that names them.
 live_untouched() {
