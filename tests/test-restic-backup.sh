@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# restic-backup/BACKUP-SCRIPT: a failed restic step shows restic's error
-# message; a Google Drive mount that does not go away
+# restic-backup/BACKUP-SCRIPT: restic check runs after forget/prune (a
+# damaged repository fails the run); a failed restic step shows restic's
+# error message; a Google Drive mount that does not go away
 # after the backup is reported as a failure, not as "UNMOUNTED"; an
 # interrupted run (INT/TERM) still unlocks and unmounts, exit 130/143; a
 # password file readable by group/other gets a warning, the backup still runs;
@@ -18,7 +19,8 @@ stub google-drive-ocamlfuse 'printf "%s\n" "$*" >> "$LOG/gdrive"; : > "$LOG/moun
 # Ctrl-C or a kill during the backup; BACKUP_RC: exit status of "backup"
 # (3: snapshot made, some files could not be read); UNLOCK_FAIL: "unlock"
 # fails the way restic does with a wrong password (message on stderr,
-# exit 12). Like restic, "backup" fails (exit 1)
+# exit 12); CHECK_RC: exit status of "check" (1: the repository has
+# errors, message on stderr). Like restic, "backup" fails (exit 1)
 # when its --files-from or --exclude-file file does not exist.
 stub restic 'printf "%s\n" "$*" >> "$LOG/restic"
 [[ -n "$UNLOCK_FAIL" && " $* " == *" unlock "* ]] && { printf "Fatal: wrong password or no key found\n" >&2; exit 12; }
@@ -27,6 +29,7 @@ for a; do
 done
 [[ -n "$SIGNAL" && " $* " == *" backup "* ]] && kill -s "$SIGNAL" "$PPID"
 [[ " $* " == *" backup "* ]] && exit "${BACKUP_RC:-0}"
+if [[ " $* " == *" check "* && -n "$CHECK_RC" ]]; then printf "Fatal: repository contains errors\n" >&2; exit "$CHECK_RC"; fi
 exit 0'
 stub fusermount3 'printf "%s\n" "$*" >> "$LOG/fusermount3"; [[ -z "$STUCK" ]] && rm -f "$LOG/mounted"; exit 0'
 # mount stub: lists the drive while "$LOG/mounted" exists.
@@ -56,6 +59,26 @@ rc=$?
 check "backup incomplete (restic 3): exit 0 (got $rc)" test "$rc" -eq 0
 check 'backup incomplete (restic 3): reported' grep -q 'BACKUP INCOMPLETE' "$WORK/out"
 check 'backup incomplete (restic 3): forget/prune still ran' grep -q ' forget ' "$WORK/log/restic"
+
+# restic check runs after forget/prune by default; a damaged repository
+# fails the run (unmounted, not reported as ended); check=0 skips it.
+run_backup ''
+check 'backup: restic check ran after forget/prune' \
+	test "$(grep -oE -- '-q (forget|check)' "$WORK/log/restic" | cut -d ' ' -f 2 | tr '\n' ' ')" = 'forget check '
+CHECK_RC=1 run_backup ''
+rc=$?
+check "restic check fails: exit 1 (got $rc)" test "$rc" -eq 1
+check 'restic check fails: reported as CHECK FAILED' grep -q 'CHECK FAILED' "$WORK/out"
+check "restic check fails: restic's message shown" grep -q '^Fatal: repository contains errors' "$WORK/err"
+check 'restic check fails: drive unmounted, not reported as ended' \
+	bash -c '[[ ! -e "$1/mounted" ]] && ! grep -q "BACKUP ENDED" "$2"' _ "$WORK/log" "$WORK/out"
+nocheck="$(patched restic-backup/BACKUP-SCRIPT 's/^check=1$/check=0/')" || exit 1
+: > "$WORK/log/mounted"
+rm -f "$WORK/log/restic"
+HOME="$home" LOG="$WORK/log" "$ZSH_BIN" "$nocheck" > "$WORK/out" 2> "$WORK/err"
+rc=$?
+check "check=0: exit 0 (got $rc)" test "$rc" -eq 0
+check 'check=0: no restic check' test "$(grep -c ' check' "$WORK/log/restic")" -eq 0
 
 # A failing restic step shows restic's own error message, not only FAILED.
 UNLOCK_FAIL=1 run_backup ''

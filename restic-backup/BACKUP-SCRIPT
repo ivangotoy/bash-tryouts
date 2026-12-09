@@ -42,6 +42,9 @@ export RESTIC_PASSWORD_FILE="$HOME/.restic-password"
 includes="$HOME/restic-includes.conf"
 excludes="$HOME/restic-excludes.conf"
 keep_last=10
+# 1: after pruning, run "restic check" (repository structure only, no data
+# is read back); a damaged repository fails the run. 0: skip it.
+check=1
 
 # Check for tools:
 
@@ -160,6 +163,10 @@ rc=$?
 step "$lightcyan" "BACKUP COMPLETE"
 $restic forget --keep-last "$keep_last" --prune >/dev/null || fail "FORGET/PRUNE"
 step "$lightblue" "OLDEST SNAPSHOT DELETED"
+if (( check )); then
+	$restic check >/dev/null || fail "CHECK"
+	step "$lightgreen" "REPOSITORY CHECKED"
+fi
 $restic unlock >/dev/null || fail "UNLOCK"
 step "$red" "REPO UNLOCKED FOR NEXT BACKUP"
 
