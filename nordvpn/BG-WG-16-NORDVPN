@@ -6,14 +6,20 @@
 # Tooling used: zsh, curl, jq, and column
 #
 # Asks the NordVPN API for servers that support the WireGuard protocol,
-# from Bulgaria (country id 33), up to 16 of them, sorted by load,
-# and prints them in columns: hostname, IP address, public key, load.
+# from Bulgaria (country id 33) or the country whose numeric id is the
+# argument (ES-WG-16-NORDVPN runs this script with 202, Spain), up to 16
+# of them, sorted by load, and prints them in columns: hostname,
+# IP address, public key, load. NORDVPN-SERVERS lists the country ids.
 
 export LC_ALL=C
 export LANG=C
 setopt pipefail
 
-country_id=33
+if (( $# > 1 )) || [[ $# -eq 1 && ! "$1" =~ '^[0-9]+$' ]]; then
+	printf 'Usage: %s [numeric-country-id]\n' "$0" >&2
+	exit 2
+fi
+country_id="${1:-33}"
 limit=16
 api="https://api.nordvpn.com/v1/servers?filters\[servers_technologies\]\[identifier\]=wireguard_udp&filters\[country_id\]=${country_id}&limit=${limit}"
 

@@ -37,7 +37,7 @@ the typical bash scripting standards:
 | cron/navidrome-update-openwrt-ash | busybox ash | OpenWrt router, cron | updates Navidrome from the latest GitHub release (linux_$ARCH asset, checked against the release sha256 checksums) |
 | cron/PROTIP-DNS-ADBLOCK-ADVICE.txt | - | - | dnscrypt-proxy 2 as an ad blocker |
 | macgen/macgen | zsh | desktop | all 16.7M MACs for a prefix, shuffled, optionally split |
-| nordvpn/BG-WG-16-NORDVPN, ES-WG-16-NORDVPN | zsh | desktop | 16 least loaded NordVPN WireGuard servers in Bulgaria / Spain |
+| nordvpn/BG-WG-16-NORDVPN, ES-WG-16-NORDVPN | zsh | desktop | 16 least loaded NordVPN WireGuard servers in Bulgaria / Spain; `BG-WG-16-NORDVPN 202` takes any numeric country id, ES-WG-16-NORDVPN runs it with 202 and needs it in the same directory |
 | nordvpn/NORDVPN-SERVERS | zsh | desktop | 20 least loaded WireGuard servers for any country, picked from a list or given as the argument (`NORDVPN-SERVERS 33`) |
 | nordvpn/SERVER-SWITCHER | zsh | desktop, root | moves wg-quick@bg to the least loaded Bulgarian server |
 | nordvpn/bg.conf | - | - | template WireGuard config for SERVER-SWITCHER |
