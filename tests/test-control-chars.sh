@@ -13,7 +13,7 @@ cat > "$WORK/servers.json" <<'JSON'
   "technologies": [{"identifier": "wireguard_udp", "metadata": [{"name": "public_key", "value": "\u001b[2JAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="}]}]}]
 JSON
 cat > "$WORK/countries.json" <<'JSON'
-[{"id": 1, "name": "Example\u001b[31mland\u009b0m", "code": "XA"}]
+[{"id": 1, "name": "Example\u001b[31mland\u009b0m", "code": "XA"}, {"id": 2, "name": null, "code": "XB"}]
 JSON
 stub curl 'case ${@: -1} in
 	*/servers/countries) cat "$WORK/countries.json" ;;
@@ -45,6 +45,8 @@ check "NORDVPN-SERVERS: exit 0 (got $rc)" test "$rc" -eq 0
 check "NORDVPN-SERVERS: no control characters in the country list or the table (lines: $(controls "$WORK/out" | tr '\n' ' '))" clean_out
 check 'NORDVPN-SERVERS: country name shown with "?"' grep -qF 'Example?[31mland?0m' "$WORK/out"
 check 'NORDVPN-SERVERS: server shown with "?"' grep -qF 'xa1.nordvpn.example?]2;title?' "$WORK/out"
+check 'NORDVPN-SERVERS: a value that is not text is shown as before (null name: empty, not "null")' \
+	test "$(grep -c null "$WORK/out")" = 0
 
 for locale in C C.UTF-8; do
 	LC_ALL="$locale" "$ZSH_BIN" "$REPO/system/IP-INFO" > "$WORK/out" 2>&1

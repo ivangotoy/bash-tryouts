@@ -37,7 +37,7 @@ else
 	# Show countries:
 	printf 'AVAILABLE COUNTRIES + THEIR NUMERIC CODES:\n'
 	printf '#########################################:\n'
-	if ! curl $curl_opts "https://api.nordvpn.com/v1/servers/countries" | jq --raw-output 'def clean: tostring | explode | map(if . < 32 or (. >= 127 and . < 160) then 63 else . end) | implode; .[] | [.id, .name] | map(clean) | @tsv' | column -c 70; then
+	if ! curl $curl_opts "https://api.nordvpn.com/v1/servers/countries" | jq --raw-output 'def clean: if type == "string" then explode | map(if . < 32 or (. >= 127 and . < 160) then 63 else . end) | implode else . end; .[] | [.id, .name] | map(clean) | @tsv' | column -c 70; then
 		printf 'Could not get the country list from the NordVPN API.\n' >&2
 		exit 1
 	fi
@@ -52,7 +52,7 @@ fi
 
 printf 'HERE ARE THE WIREGUARD SERVERS FROM COUNTRY ID %s SORTED BY LOAD:\n' "$country_id"
 
-if ! LIST="$(curl $curl_opts "https://api.nordvpn.com/v1/servers?filters\[servers_technologies\]\[identifier\]=wireguard_udp&filters\[country_id\]=${country_id}&limit=${limit}" | jq --raw-output --argjson limit "$limit" 'def clean: tostring | explode | map(if . < 32 or (. >= 127 and . < 160) then 63 else . end) | implode; sort_by(.load) | limit($limit; .[]) | [.hostname, .station, ([.technologies[]?.metadata[]? | select(.name == "public_key") | .value][0] // ""), .load] | map(clean) | "\(.[0])  \(.[1])  \(.[2])  \(.[3])"')" || [[ -z "$LIST" ]]; then
+if ! LIST="$(curl $curl_opts "https://api.nordvpn.com/v1/servers?filters\[servers_technologies\]\[identifier\]=wireguard_udp&filters\[country_id\]=${country_id}&limit=${limit}" | jq --raw-output --argjson limit "$limit" 'def clean: if type == "string" then explode | map(if . < 32 or (. >= 127 and . < 160) then 63 else . end) | implode else . end; sort_by(.load) | limit($limit; .[]) | [.hostname, .station, ([.technologies[]?.metadata[]? | select(.name == "public_key") | .value][0] // ""), .load] | map(clean) | "\(.[0])  \(.[1])  \(.[2])  \(.[3])"')" || [[ -z "$LIST" ]]; then
 	printf 'Could not get the server list from the NordVPN API.\n' >&2
 	exit 1
 fi
