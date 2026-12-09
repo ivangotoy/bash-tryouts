@@ -24,7 +24,8 @@ oldlog="$olddir/coreruleset-updates"
 # $LOG/git. Tags mode (CRS_FOLLOW=tags): "tag -l v*" lists $TAGS;
 # TAG_ANCESTOR_RC: exit status of "merge-base --is-ancestor refs/tags/..."
 # (default 1: HEAD does not contain it); VERIFY_RC: exit status of
-# "verify-tag" (default 0: signature good).
+# "verify-tag" (default 0: signature good); "for-each-ref" names each tag
+# object after its ref (tests/test-update-waf-tag-name.sh covers a mismatch).
 stub git 'printf "%s\n" "$*" >> "$LOG/git"
 case "$*" in
 	"fetch -q"|"pull -q") [[ "$*" == "${HANG:-x} -q" ]] && exec "'"$SLEEP_BIN"'" 30; exit 0 ;;
@@ -32,6 +33,7 @@ case "$*" in
 	"tag -l v*") printf "%s\n" $TAGS ;;
 	"merge-base --is-ancestor refs/tags/"*" HEAD") exit "${TAG_ANCESTOR_RC:-1}" ;;
 	"verify-tag "*) exit "${VERIFY_RC:-0}" ;;
+	"for-each-ref --format=%(objecttype) %(tag) refs/tags/"*) t="${@: -1}"; printf "tag %s\n" "${t#refs/tags/}" ;;
 	"checkout -q --detach refs/tags/"*) exit 0 ;;
 	"merge-base --is-ancestor origin/main HEAD") exit "${ANCESTOR_RC:-1}" ;;
 	"rev-parse --abbrev-ref @{upstream}") [[ -n "$NOUPSTREAM" ]] && exit 128; printf "origin/main\n" ;;

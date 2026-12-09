@@ -33,7 +33,7 @@ the typical bash scripting standards:
 | --- | --- | --- | --- |
 | cron/alerter.sh | zsh | server, cron | mails (sendmail/msmtp) when nginx, php-fpm, mariadb or tvheadend is not running |
 | cron/blacklist.sh | zsh | server, root cron | bans IPs that probe nginx for exploits, via ipset + iptables; `blacklist.sh -n` (`--dry-run`) only prints the addresses it would ban: no root, no changes |
-| cron/UPDATE-WAF-CORERULESETS-CRONJOB | zsh | server, root cron | git pulls the ModSecurity Core Rule Set and reloads nginx; with `CRS_FOLLOW=tags` it follows signed release tags instead (git verify-tag) |
+| cron/UPDATE-WAF-CORERULESETS-CRONJOB | zsh | server, root cron | git pulls the ModSecurity Core Rule Set and reloads nginx; with `CRS_FOLLOW=tags` it follows signed release tags instead (git verify-tag, and the signed tag object must carry the tag's own name) |
 | cron/navidrome-update-openwrt-ash | busybox ash | OpenWrt router, cron | updates Navidrome from the latest GitHub release (linux_$ARCH asset, checked against the release sha256 checksums) |
 | cron/PROTIP-DNS-ADBLOCK-ADVICE.txt | - | - | dnscrypt-proxy 2 as an ad blocker |
 | macgen/macgen | zsh | desktop | all 16.7M MACs for a prefix, shuffled, optionally split |
@@ -70,7 +70,7 @@ Linting and testing):
 | PHP_FPM | cron/alerter.sh | unset: any php-fpm version counts | watch this exact process name instead, e.g. `PHP_FPM=php-fpm8.2` |
 | ARCH | cron/navidrome-update-openwrt-ash | amd64 | release asset to deploy, `navidrome_<version>_linux_$ARCH.tar.gz`, e.g. `ARCH=arm64` or `armv7` |
 | JOBS | openwrt/ruter-upgrade | `$(nproc)` | parallel make jobs, e.g. `JOBS=8` |
-| CRS_FOLLOW | cron/UPDATE-WAF-CORERULESETS-CRONJOB | branch | `tags`: check out the newest vX.Y.Z release tag only when `git verify-tag` accepts it (the key that signs the CRS release tags must be in root's GnuPG keyring; check by hand with `git verify-tag` first, see the script header) |
+| CRS_FOLLOW | cron/UPDATE-WAF-CORERULESETS-CRONJOB | branch | `tags`: check out the newest vX.Y.Z release tag only when `git verify-tag` accepts it and its signed tag object names that same tag (the key that signs the CRS release tags must be in root's GnuPG keyring; check by hand with `git verify-tag` first, see the script header) |
 
 ## Linting and testing
 
@@ -90,9 +90,10 @@ no CI; run both before committing.
 tests/run.sh runs every tests/test-*.sh. The tests never touch the network
 or the system: each one runs a script with a PATH that holds only stub
 commands (curl, ssh, ipset, systemctl, ... answering from fixtures) and
-symlinks to local tools (coreutils, shells, grep, sed, awk, jq), and keeps
-its files in a scratch directory under `$TMPDIR` (or `$XDG_CACHE_HOME`,
-default `~/.cache`, when TMPDIR is unset). Scripts with hard coded system
+symlinks to local tools (coreutils, shells, grep, sed, awk, jq; the
+CRS_FOLLOW=tags name test also passes git through, on scratch repositories
+only), and keeps its files in a scratch directory under `$TMPDIR` (or
+`$XDG_CACHE_HOME`, default `~/.cache`, when TMPDIR is unset). Scripts with hard coded system
 paths are tested on a copy with only those paths rewritten. The root-only scripts are run as root of an
 unprivileged user namespace (`unshare -r`); without one those tests are
 skipped and say so.

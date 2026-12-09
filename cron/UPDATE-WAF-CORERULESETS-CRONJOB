@@ -12,8 +12,10 @@
 # CRS_FOLLOW=tags in the environment (e.g. on the crontab line) it follows
 # signed CRS releases instead: it fetches the tags, takes the newest plain
 # vX.Y.Z tag (no -rc), and checks it out (detached HEAD) only when HEAD
-# does not contain it yet and "git verify-tag" accepts its signature; an
-# unverified tag is logged and nothing changes (exit 1). verify-tag needs
+# does not contain it yet, "git verify-tag" accepts its signature and the
+# signed tag object names that same tag (an older signed release under a
+# newer tag name is refused); an unverified or misnamed tag is logged and
+# nothing changes (exit 1). verify-tag needs
 # the public key that signs the CRS release tags in root's GnuPG keyring:
 # import it once with gpg --import, then check by hand in the checkout
 # that "git verify-tag <newest vX.Y.Z tag>" says "Good signature".
@@ -124,6 +126,14 @@ if [[ "$follow" == tags ]]; then
 	if ! git verify-tag "$newest" &>/dev/null; then
 		log "Release $newest is not verified (git verify-tag failed: unsigned, bad signature or signing key not in the keyring), nothing changed."
 		printf 'Release tag %s in %s is not verified by git verify-tag, nothing changed.\n' "$newest" "$repo" >&2
+		exit 1
+	fi
+	# verify-tag checks the signature, not the name: an older signed
+	# release published again under a newer vX.Y.Z ref name passes it. The
+	# signed tag object names its own tag, and that name must be the ref's.
+	if [[ "$(git for-each-ref --format='%(objecttype) %(tag)' "refs/tags/$newest" 2>/dev/null)" != "tag $newest" ]]; then
+		log "Release tag $newest is not a tag object named $newest (another release under this name?), nothing changed."
+		printf 'Release tag %s in %s is not a tag object named %s, nothing changed.\n' "$newest" "$repo" "$newest" >&2
 		exit 1
 	fi
 	if ! git checkout -q --detach "refs/tags/$newest" &>/dev/null; then
