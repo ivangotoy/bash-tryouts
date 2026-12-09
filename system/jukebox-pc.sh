@@ -33,8 +33,10 @@ cd "$dir" || exit 1
 # yt-dlp prints the final path (after the conversion to wav and the move),
 # so any output template in the user's yt-dlp config works.
 file="$(yt-dlp "${params[@]}" --print after_move:filepath "${baseurl}${video}")" || exit 1
+# The reported path holds the video title: its control characters
+# (terminal escape sequences) are printed as "?".
 if [[ -z "$file" || ! -f "$file" ]]; then
-	printf 'Downloaded wav file for %s not found in %s (yt-dlp reported "%s")\n' "$video" "$dir" "$file"
+	printf 'Downloaded wav file for %s not found in %s (yt-dlp reported "%s")\n' "$video" "$dir" "${file//[^[:print:]]/?}"
 	exit 1
 fi
 
