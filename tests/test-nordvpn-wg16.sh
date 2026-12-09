@@ -39,6 +39,27 @@ check "ES: exit 0 (got $rc)" test "$rc" -eq 0
 check "ES: asks for country 202 (got: $(asked))" test "$(asked)" = '202 '
 check 'ES: same output as BG 202' cmp -s "$WORK/out" "$WORK/out.bg202"
 
+# Run through a symlink in another directory (e.g. ~/bin): ES finds BG
+# beside its real file.
+mkdir -p "$WORK/bin"
+ln -s "$REPO/nordvpn/ES-WG-16-NORDVPN" "$WORK/bin/ES-WG-16-NORDVPN"
+rm -f "$WORK/log/curl"
+LOG="$WORK/log" FIXTURES="$fixtures" "$ZSH_BIN" "$WORK/bin/ES-WG-16-NORDVPN" > "$WORK/out" 2>&1
+rc=$?
+check "ES through a symlink: exit 0 (got $rc)" test "$rc" -eq 0
+check 'ES through a symlink: same output as BG 202' cmp -s "$WORK/out" "$WORK/out.bg202"
+
+# ES copied alone, without BG beside it: an error naming the missing BG
+# script, no API request.
+mkdir -p "$WORK/alone"
+cp "$REPO/nordvpn/ES-WG-16-NORDVPN" "$WORK/alone/"
+rm -f "$WORK/log/curl"
+LOG="$WORK/log" FIXTURES="$fixtures" "$ZSH_BIN" "$WORK/alone/ES-WG-16-NORDVPN" > "$WORK/out" 2>&1
+rc=$?
+check "ES without BG: fails (got $rc)" test "$rc" -ne 0
+check "ES without BG: names the missing script (got: $(head -c 200 "$WORK/out"))" grep -q "$WORK/alone/BG-WG-16-NORDVPN" "$WORK/out"
+check 'ES without BG: no API request' test ! -e "$WORK/log/curl"
+
 for args in abc '1&limit=5000' '1 2'; do
 	# shellcheck disable=SC2086  # '1 2' is two arguments on purpose
 	run_wg16 BG-WG-16-NORDVPN $args

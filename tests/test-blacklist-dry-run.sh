@@ -45,4 +45,34 @@ rc=$?
 check "nothing to ban: exit 0 (got $rc)" test "$rc" -eq 0
 check "nothing to ban: no output (got $(wc -c < "$WORK/out") bytes)" test ! -s "$WORK/out"
 
+# A log the user may not read (the usual mode of an nginx log for a
+# non-root user): exit 1 with a message on stderr, no addresses printed,
+# nothing touched. A log in a directory the user may not search: exit 1
+# too. (Root reads both, so these cases need a non-root user.)
+if [[ "$(id -u)" != 0 ]]; then
+	mkdir -p "$WORK/nolog"
+	printf '203.0.113.5 - - [14/Nov/2026:10:00:00 +0000] "GET /wp-login.php HTTP/1.1" 404 153 "-" "-"\n' > "$WORK/nolog/access.log"
+	chmod 000 "$WORK/nolog/access.log"
+	unreadable="$(patched cron/blacklist.sh "s|^log=\"/var/log/nginx/access.log\"|log=\"$WORK/nolog/access.log\"|")" || exit 1
+	mv "$unreadable" "$WORK/blacklist-unreadable.sh"
+	run_unreadable() {
+		rm -f "$WORK/log/calls"
+		HOME="$home" LOG="$WORK/log" "$ZSH_BIN" "$WORK/blacklist-unreadable.sh" -n > "$WORK/out" 2> "$WORK/err"
+	}
+	run_unreadable
+	rc=$?
+	check "unreadable log: exit 1 (got $rc)" test "$rc" -eq 1
+	check "unreadable log: says so on stderr (got: $(head -c 200 "$WORK/err"))" grep -q "^Could not read $WORK/nolog/access.log" "$WORK/err"
+	check 'unreadable log: no address printed' bash -c '[[ ! -s "$1" ]]' _ "$WORK/out"
+	check 'unreadable log: nothing touched' untouched
+	chmod 644 "$WORK/nolog/access.log"
+	chmod 000 "$WORK/nolog"
+	run_unreadable
+	rc=$?
+	chmod 755 "$WORK/nolog"
+	check "log directory not searchable: exit 1 (got $rc)" test "$rc" -eq 1
+	check 'log directory not searchable: no address printed, nothing touched' \
+		bash -c '! grep -q "^203\." "$1" && [[ ! -e "$2" && ! -e "$3" ]]' _ "$WORK/out" "$WORK/log/calls" "$home/blacklist"
+fi
+
 done_testing
